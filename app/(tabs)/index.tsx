@@ -1,91 +1,90 @@
-import { addDoc, collection, getDocs } from "firebase/firestore";
-import React, { useEffect, useState } from "react";
-import { Button, FlatList, StyleSheet, Text, TextInput, View } from "react-native";
-import { db } from "../../firebaseConfig"; // パスはfirebaseConfig.tsの位置に合わせてください
+import { addDoc, collection } from "firebase/firestore";
+import React, { useState } from "react";
+import { Button, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { db } from "../../firebaseConfig";
+import { analyzeMoodAndBody } from "../../services/openaiService";
 
-export default function FirestoreExample() {
-  const [notes, setNotes] = useState<string[]>([]);
-  const [inputText, setInputText] = useState("");
+export default function FeelBody() {
+  const [mood, setMood] = useState("");
+  const [body, setBody] = useState("");
+  const [analysis, setAnalysis] = useState("");
+  const [loading, setLoading] = useState(false);
 
-  // Firestoreからデータを読み込み
-  const fetchNotes = async () => {
-    try {
-      const querySnapshot = await getDocs(collection(db, "notes"));
-      const fetchedNotes = querySnapshot.docs.map((doc) => doc.data().text);
-      setNotes(fetchedNotes);
-      console.log("📡 Firestoreから取得したデータ:", fetchedNotes);
-    } catch (error) {
-      console.error("❌ データ取得エラー:", error);
-    }
+  const handleAnalyzeAndSave = async () => {
+    if (!mood || !body) return alert("感情と体調を入力してください。");
+    setLoading(true);
+
+    const aiResult = await analyzeMoodAndBody(mood, body);
+    setAnalysis(aiResult);
+
+    await addDoc(collection(db, "feelLogs"), {
+      mood,
+      body,
+      analysis: aiResult,
+      createdAt: new Date(),
+    });
+
+    setLoading(false);
   };
-
-  // 新しいメモをFirestoreに追加
-  const addNote = async () => {
-    if (!inputText.trim()) return;
-    try {
-      await addDoc(collection(db, "notes"), { text: inputText });
-      console.log("✅ 新しいメモを追加:", inputText);
-      setInputText("");
-      fetchNotes(); // 追加後に最新データを再取得
-    } catch (error) {
-      console.error("❌ データ追加エラー:", error);
-    }
-  };
-
-  useEffect(() => {
-    fetchNotes();
-  }, []);
 
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>📝 Firestoreメモアプリ</Text>
+    <ScrollView contentContainerStyle={styles.container}>
+      <Text style={styles.title}>🧠 FeelBody</Text>
 
-      <View style={styles.inputContainer}>
-        <TextInput
-          style={styles.input}
-          placeholder="メモを入力..."
-          value={inputText}
-          onChangeText={setInputText}
-        />
-        <Button title="追加" onPress={addNote} />
-      </View>
-
-      <FlatList
-        data={notes}
-        keyExtractor={(item, index) => index.toString()}
-        renderItem={({ item }) => <Text style={styles.noteItem}>・{item}</Text>}
+      <TextInput
+        style={styles.input}
+        placeholder="今日の感情（例：リラックス・イライラなど）"
+        value={mood}
+        onChangeText={setMood}
       />
-    </View>
+      <TextInput
+        style={styles.input}
+        placeholder="今日の体調（例：頭痛・肩こりなど）"
+        value={body}
+        onChangeText={setBody}
+      />
+
+      <Button title="AIで分析＆保存" onPress={handleAnalyzeAndSave} disabled={loading} />
+
+      {analysis ? (
+        <View style={styles.resultBox}>
+          <Text style={styles.resultTitle}>💬 AI分析結果</Text>
+          <Text>{analysis}</Text>
+        </View>
+      ) : null}
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
     padding: 20,
-    backgroundColor: "#f9f9f9",
+    backgroundColor: "#fff",
+    flexGrow: 1,
+    alignItems: "center",
   },
   title: {
-    fontSize: 22,
+    fontSize: 24,
     fontWeight: "bold",
-    marginBottom: 20,
-  },
-  inputContainer: {
-    flexDirection: "row",
-    gap: 10,
     marginBottom: 20,
   },
   input: {
     borderWidth: 1,
     borderColor: "#ccc",
     borderRadius: 8,
+    width: "100%",
     padding: 10,
-    width: 200,
-  },
-  noteItem: {
-    fontSize: 18,
     marginBottom: 10,
+  },
+  resultBox: {
+    marginTop: 20,
+    padding: 15,
+    backgroundColor: "#eaf6ff",
+    borderRadius: 10,
+    width: "100%",
+  },
+  resultTitle: {
+    fontWeight: "bold",
+    marginBottom: 8,
   },
 });
