@@ -1,43 +1,60 @@
-import { getApps, initializeApp } from "firebase/app"; // Firebase SDK
-import { collection, getDocs, getFirestore } from "firebase/firestore"; // Firestore接続
+import { addDoc, collection, getDocs } from "firebase/firestore";
 import React, { useEffect, useState } from "react";
-import { Button, StyleSheet, Text, View } from "react-native";
-import firebaseConfig from "../../firebaseConfig"; // ← プロジェクト直下にある設定ファイル
+import { Button, FlatList, StyleSheet, Text, TextInput, View } from "react-native";
+import { db } from "../../firebaseConfig"; // パスはfirebaseConfig.tsの位置に合わせてください
 
-export default function HomeScreen() {
-  const [message, setMessage] = useState("Firebase未接続");
+export default function FirestoreExample() {
+  const [notes, setNotes] = useState<string[]>([]);
+  const [inputText, setInputText] = useState("");
 
-  useEffect(() => {
+  // Firestoreからデータを読み込み
+  const fetchNotes = async () => {
     try {
-      // Firebaseアプリが未初期化なら初期化
-      if (getApps().length === 0) {
-        initializeApp(firebaseConfig);
-      }
-      setMessage("✅ Firebase接続成功！");
+      const querySnapshot = await getDocs(collection(db, "notes"));
+      const fetchedNotes = querySnapshot.docs.map((doc) => doc.data().text);
+      setNotes(fetchedNotes);
+      console.log("📡 Firestoreから取得したデータ:", fetchedNotes);
     } catch (error) {
-      console.error("Firebase接続エラー:", error);
-      setMessage("❌ Firebase接続失敗");
-    }
-  }, []);
-
-  // Firestoreテスト（任意）
-  const testFirestore = async () => {
-    try {
-      const db = getFirestore();
-      const snapshot = await getDocs(collection(db, "test")); // ← Firestoreに "test" コレクションを作成しておくとOK
-      console.log("📚 Firestore Documents:", snapshot.docs.map((doc) => doc.data()));
-      alert("Firestoreからデータ取得成功（ログに出力）");
-    } catch (err) {
-      console.error(err);
-      alert("Firestore接続エラー");
+      console.error("❌ データ取得エラー:", error);
     }
   };
 
+  // 新しいメモをFirestoreに追加
+  const addNote = async () => {
+    if (!inputText.trim()) return;
+    try {
+      await addDoc(collection(db, "notes"), { text: inputText });
+      console.log("✅ 新しいメモを追加:", inputText);
+      setInputText("");
+      fetchNotes(); // 追加後に最新データを再取得
+    } catch (error) {
+      console.error("❌ データ追加エラー:", error);
+    }
+  };
+
+  useEffect(() => {
+    fetchNotes();
+  }, []);
+
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Hello Expo + Firebase 🔥</Text>
-      <Text style={styles.status}>{message}</Text>
-      <Button title="Firestore接続テスト" onPress={testFirestore} />
+      <Text style={styles.title}>📝 Firestoreメモアプリ</Text>
+
+      <View style={styles.inputContainer}>
+        <TextInput
+          style={styles.input}
+          placeholder="メモを入力..."
+          value={inputText}
+          onChangeText={setInputText}
+        />
+        <Button title="追加" onPress={addNote} />
+      </View>
+
+      <FlatList
+        data={notes}
+        keyExtractor={(item, index) => index.toString()}
+        renderItem={({ item }) => <Text style={styles.noteItem}>・{item}</Text>}
+      />
     </View>
   );
 }
@@ -47,15 +64,28 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
-    backgroundColor: "#f5f5f5",
+    padding: 20,
+    backgroundColor: "#f9f9f9",
   },
   title: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: "bold",
     marginBottom: 20,
   },
-  status: {
-    fontSize: 18,
+  inputContainer: {
+    flexDirection: "row",
+    gap: 10,
     marginBottom: 20,
+  },
+  input: {
+    borderWidth: 1,
+    borderColor: "#ccc",
+    borderRadius: 8,
+    padding: 10,
+    width: 200,
+  },
+  noteItem: {
+    fontSize: 18,
+    marginBottom: 10,
   },
 });

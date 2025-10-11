@@ -1,7 +1,7 @@
-// firebaseConfig.ts
-import { FirebaseOptions } from "firebase/app";
+import { initializeApp } from "firebase/app";
+import { getFirestore } from "firebase/firestore";
 
-export const firebaseConfig: FirebaseOptions = {
+const firebaseConfig = {
   apiKey: "AIzaSyBTF8gCnaJK_QJcWFSFJRRihdaccQljQMs",
   authDomain: "hello-expo-ccaa0.firebaseapp.com",
   projectId: "hello-expo-ccaa0",
@@ -11,5 +11,6 @@ export const firebaseConfig: FirebaseOptions = {
   measurementId: "G-RJTFG418R3",
 };
 
-// ✅ default export を追加
-export default firebaseConfig;
+// Firebaseを初期化
+const app = initializeApp(firebaseConfig);
+export const db = getFirestore(app);
