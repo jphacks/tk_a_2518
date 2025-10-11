@@ -1,0 +1,14 @@
+/* ... 他のスタイルはそのまま ... */
+
+.button-group {
+    display: flex;
+    gap: 10px; /* ボタンの間に隙間を作る */
+}
+
+#new-challenge-button {
+    background-color: #6c757d; /* ボタンの色を変える */
+}
+
+#new-challenge-button:hover {
+    background-color: #5a6268;
+}
