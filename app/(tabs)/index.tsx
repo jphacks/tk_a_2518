@@ -1,57 +1,122 @@
-import { addDoc, collection } from "firebase/firestore";
-import React, { useState } from "react";
-import { Button, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { collection, getDocs, orderBy, query } from "firebase/firestore";
+import React, { useEffect, useState } from "react";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { db } from "../../firebaseConfig";
-import { analyzeMoodAndBody } from "../../services/openaiService";
 
-export default function FeelBody() {
-  const [mood, setMood] = useState("");
-  const [body, setBody] = useState("");
-  const [analysis, setAnalysis] = useState("");
-  const [loading, setLoading] = useState(false);
+type FeelLog = {
+  id: string;
+  mood: string;
+  body: string;
+  analysis: string;
+  createdAt: { seconds: number; nanoseconds: number };
+};
 
-  const handleAnalyzeAndSave = async () => {
-    if (!mood || !body) return alert("感情と体調を入力してください。");
-    setLoading(true);
+export default function Home() {
+  const [logs, setLogs] = useState<FeelLog[]>([]);
+  const [chartData, setChartData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
 
-    const aiResult = await analyzeMoodAndBody(mood, body);
-    setAnalysis(aiResult);
+  useEffect(() => {
+    const fetchLogs = async () => {
+      try {
+        const q = query(collection(db, "feelLogs"), orderBy("createdAt", "desc"));
+        const snapshot = await getDocs(q);
+        const data: FeelLog[] = snapshot.docs.map((doc) => ({
+          id: doc.id,
+          ...(doc.data() as Omit<FeelLog, "id">),
+        }));
 
-    await addDoc(collection(db, "feelLogs"), {
-      mood,
-      body,
-      analysis: aiResult,
-      createdAt: new Date(),
-    });
+        setLogs(data);
 
-    setLoading(false);
-  };
+        const parsed = data
+          .map((log) => {
+            const match = String(log.analysis).match(/バランス指数[:：]\s*(\d+)/);
+            if (!match) return null;
+            const value = parseInt(match[1]);
+            let color = "#34c759"; // 緑
+            if (value < 40) color = "#ff3b30"; // 赤
+            else if (value < 70) color = "#ffcc00"; // 黄
+
+            return {
+              date: new Date(log.createdAt.seconds * 1000)
+                .toLocaleDateString("ja-JP")
+                .slice(5),
+              value,
+              color,
+            };
+          })
+          .filter((v) => v !== null)
+          .reverse();
+
+        setChartData(parsed);
+      } catch (error) {
+        console.error("Firestore取得エラー:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchLogs();
+  }, []);
+
+  if (loading) return <ActivityIndicator style={{ marginTop: 50 }} />;
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Text style={styles.title}>🧠 FeelBody</Text>
+      <Text style={styles.title}>📊 心身バランスの推移</Text>
 
-      <TextInput
-        style={styles.input}
-        placeholder="今日の感情（例：リラックス・イライラなど）"
-        value={mood}
-        onChangeText={setMood}
-      />
-      <TextInput
-        style={styles.input}
-        placeholder="今日の体調（例：頭痛・肩こりなど）"
-        value={body}
-        onChangeText={setBody}
-      />
-
-      <Button title="AIで分析＆保存" onPress={handleAnalyzeAndSave} disabled={loading} />
-
-      {analysis ? (
-        <View style={styles.resultBox}>
-          <Text style={styles.resultTitle}>💬 AI分析結果</Text>
-          <Text>{analysis}</Text>
+      {chartData.length > 0 ? (
+        <View style={{ height: 250, width: "100%" }}>
+          <ResponsiveContainer>
+            <LineChart data={chartData} margin={{ top: 10, right: 30, left: 0, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="date" />
+              <YAxis domain={[0, 100]} />
+              <Tooltip />
+              {/* 各点の状態ごとに色を変える */}
+              {chartData.map((point, index) => (
+                <Line
+                  key={index}
+                  type="monotone"
+                  data={[point, chartData[index + 1]].filter(Boolean)}
+                  dataKey="value"
+                  stroke={point.color}
+                  strokeWidth={3}
+                  dot={{ r: 5, fill: point.color }}
+                />
+              ))}
+            </LineChart>
+          </ResponsiveContainer>
         </View>
-      ) : null}
+      ) : (
+        <Text>まだAI分析データがありません。</Text>
+      )}
+
+      <Text style={styles.subTitle}>📅 心身ログ一覧</Text>
+
+      {logs.length === 0 ? (
+        <Text>まだ記録がありません。</Text>
+      ) : (
+        logs.map((log) => (
+          <View key={log.id} style={styles.card}>
+            <Text style={styles.date}>
+              {new Date(log.createdAt.seconds * 1000).toLocaleString()}
+            </Text>
+            <Text>感情：{log.mood}</Text>
+            <Text>体調：{log.body}</Text>
+            <Text style={styles.analysis}>{log.analysis}</Text>
+          </View>
+        ))
+      )}
     </ScrollView>
   );
 }
@@ -60,31 +125,30 @@ const styles = StyleSheet.create({
   container: {
     padding: 20,
     backgroundColor: "#fff",
-    flexGrow: 1,
-    alignItems: "center",
   },
   title: {
-    fontSize: 24,
+    fontSize: 22,
     fontWeight: "bold",
-    marginBottom: 20,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: "#ccc",
-    borderRadius: 8,
-    width: "100%",
-    padding: 10,
     marginBottom: 10,
   },
-  resultBox: {
-    marginTop: 20,
-    padding: 15,
-    backgroundColor: "#eaf6ff",
-    borderRadius: 10,
-    width: "100%",
+  subTitle: {
+    fontSize: 20,
+    fontWeight: "600",
+    marginVertical: 20,
   },
-  resultTitle: {
-    fontWeight: "bold",
-    marginBottom: 8,
+  card: {
+    backgroundColor: "#f0f8ff",
+    padding: 15,
+    borderRadius: 10,
+    marginBottom: 10,
+  },
+  date: {
+    fontSize: 12,
+    color: "#555",
+    marginBottom: 5,
+  },
+  analysis: {
+    marginTop: 5,
+    color: "#333",
   },
 });
